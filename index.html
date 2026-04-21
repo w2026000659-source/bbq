@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <title>함수 그래프 도우미</title>
+    <style>
+        body { font-family: 'Malgun Gothic', sans-serif; display: flex; flex-direction: column; align-items: center; background: #f4f6f9; color: #333; margin: 0; padding: 20px; }
+        .container { background: #fff; padding: 25px; border-radius: 15px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); text-align: center; max-width: 650px; width: 100%; }
+        h2 { color: #2d3436; margin-top: 0; }
+        canvas { border: 2px solid #dfe6e9; background: #fff; margin-top: 20px; border-radius: 8px; box-shadow: inset 0 0 10px rgba(0,0,0,0.05); }
+        .mode-switch { margin-bottom: 20px; }
+        button { padding: 10px 20px; margin: 0 5px; border: none; border-radius: 8px; background: #dfe6e9; color: #636e72; font-size: 15px; cursor: pointer; transition: 0.2s; font-weight: bold; }
+        button.active { background: #0984e3; color: #fff; }
+        
+        /* 수식 입력부 디자인 */
+        .input-group { display: none; font-size: 22px; margin: 20px 0; align-items: center; justify-content: center; font-weight: bold; font-family: 'Times New Roman', serif; color: #2d3436; }
+        .input-group.active { display: flex; }
+        input { width: 60px; padding: 8px; font-size: 20px; text-align: center; margin: 0 8px; border: 2px solid #74b9ff; border-radius: 8px; color: #0984e3; font-weight: bold; outline: none; }
+        input:focus { border-color: #0984e3; box-shadow: 0 0 5px rgba(9, 132, 227, 0.5); }
+        
+        .info { margin-top: 10px; font-weight: bold; color: #d63031; min-height: 24px; font-size: 16px; font-family: 'Malgun Gothic', sans-serif; }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h2>📊 함수 그래프 그리기 도우미</h2>
+        <div class="mode-switch">
+            <button class="active" onclick="setMode('linEq', this)">일차함수 (식 입력)</button>
+            <button onclick="setMode('linInt', this)">일차함수 (절편 입력)</button>
+            <button onclick="setMode('quadEq', this)">이차함수 (식 입력)</button>
+        </div>
+
+        <div id="linEq" class="input-group active">
+            y = <input type="number" id="m" value="2" step="0.5"> x + <input type="number" id="n" value="1" step="0.5">
+        </div>
+
+        <div id="linInt" class="input-group" style="font-family: 'Malgun Gothic', sans-serif; font-size: 18px;">
+            x절편 : <input type="number" id="xInt" value="-2" step="0.5"> &nbsp;&nbsp; 
+            y절편 : <input type="number" id="yInt" value="4" step="0.5">
+        </div>
+
+        <div id="quadEq" class="input-group">
+            y = <input type="number" id="a" value="1" step="0.5"> x² + <input type="number" id="b" value="-4" step="0.5"> x + <input type="number" id="c" value="3" step="0.5">
+        </div>
+
+        <div class="info" id="mathInfo"></div>
+        
+        <canvas id="graphCanvas" width="500" height="500"></canvas>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('graphCanvas');
+        const ctx = canvas.getContext('2d');
+        let currentMode = 'linEq';
+        
+        // 1칸당 25픽셀 (총 -10 ~ 10까지 보임)
+        const scale = 25; 
+        const width = canvas.width;
+        const height = canvas.height;
+        const originX = width / 2;
+        const originY = height / 2;
+
+        function setMode(mode, btn) {
+            currentMode = mode;
+            document.querySelectorAll('.mode-switch button').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            document.querySelectorAll('.input-group').forEach(el => el.classList.remove('active'));
+            document.getElementById(mode).classList.add('active');
+            draw(); // 모드 변경 시 즉시 다시 그리기
+        }
+
+        // 사용자가 숫자를 바꿀 때마다 실시간으로 그리기 이벤트를 연결합니다.
+        document.querySelectorAll('input').forEach(input => {
+            input.addEventListener('input', draw);
+        });
+
+        function toScreenX(mathX) { return originX + mathX * scale; }
+        function toScreenY(mathY) { return originY - mathY * scale; }
+
+        function drawGrid() {
+            ctx.clearRect(0, 0, width, height);
+            
+            // 모눈종이 격자 그리기
+            ctx.lineWidth = 1;
+            ctx.strokeStyle = '#ecf0f1';
+            for(let x = 0; x <= width; x += scale) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, height); ctx.stroke();
+            }
+            for(let y = 0; y <= height; y += scale) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            // X축, Y축 그리기
+            ctx.strokeStyle = '#2d3436';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(originX, 0); ctx.lineTo(originX, height); ctx.stroke(); // Y축
+            ctx.beginPath(); ctx.moveTo(0, originY); ctx.lineTo(width, originY); ctx.stroke(); // X축
+
+            // 숫자 눈금 표시
+            ctx.fillStyle = '#b2bec3';
+            ctx.font = '12px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'top';
+            for(let i = -10; i <= 10; i++) {
+                if (i !== 0) {
+                    ctx.fillText(i, toScreenX(i), originY + 5); // x축 숫자
+                    ctx.textAlign = 'right';
+                    ctx.textBaseline = 'middle';
+                    ctx.fillText(i, originX - 5, toScreenY(i)); // y축 숫자
+                    ctx.textAlign = 'center';
+                    ctx.textBaseline = 'top';
+                }
+            }
+            ctx.fillText('0', originX - 8, originY + 5);
+        }
+
+        // 특정 좌표에 점과 텍스트를 찍어주는 함수
+        function drawPoint(x, y, label, color) {
+            const sx = toScreenX(x);
+            const sy = toScreenY(y);
+            
+            // 점 그리기
+            ctx.beginPath();
+            ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 텍스트 그리기
+            ctx.fillStyle = color;
+            ctx.font = 'bold 15px Malgun Gothic';
+            ctx.textAlign = 'left';
+            
+            // 화면 밖으로 글자가 나가지 않도록 조정
+            let textX = sx + 10;
+            let textY = sy - 10;
+            if (sx > width - 100) textX = sx - 100;
+            if (sy < 20) textY = sy + 20;
+
+            ctx.fillText(label, textX, textY);
+        }
+
+        function draw() {
+            drawGrid(); // 바탕 초기화 및 격자 그리기
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#0984e3'; // 파란색 그래프 선
+            ctx.beginPath();
+
+            let infoText = "";
+
+            if (currentMode === 'linEq') {
+                let m = parseFloat(document.getElementById('m').value);
+                let n = parseFloat(document.getElementById('n').value);
+                if(isNaN(m)) m = 0; if(isNaN(n)) n = 0;
+                
+                infoText = `선형 방정식: y = ${m}x + ${n}`;
+                
+                for(let px = 0; px <= width; px++) {
+                    let mathX = (px - originX) / scale;
+                    let mathY = m * mathX + n;
+                    let py = toScreenY(mathY);
+                    if (px === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+
+                // 절편 표시
+                if(m !== 0) drawPoint(-n/m, 0, `x절편 (${Math.round((-n/m)*100)/100}, 0)`, '#e17055');
+                drawPoint(0, n, `y절편 (0, ${n})`, '#00b894');
+
+            } else if (currentMode === 'linInt') {
+                let xInt = parseFloat(document.getElementById('xInt').value);
+                let yInt = parseFloat(document.getElementById('yInt').value);
+                if(isNaN(xInt)) xInt = 0; if(isNaN(yInt)) yInt = 0;
+                
+                if (xInt === 0 && yInt !== 0) {
+                    infoText = "오류: x절편이 0이면 무조건 y절편도 0을 지나야 합니다!";
+                } else if (xInt === 0 && yInt === 0) {
+                    infoText = "알림: 원점(0,0)을 지나는 직선은 무수히 많습니다. 식 입력 모드를 써보세요.";
+                } else {
+                    let m = -yInt / xInt;
+                    let n = yInt;
+                    
+                    for(let px = 0; px <= width; px++) {
+                        let mathX = (px - originX) / scale;
+                        let mathY = m * mathX + n;
+                        let py = toScreenY(mathY);
+                        if (px === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                    drawPoint(xInt, 0, `x절편 (${xInt}, 0)`, '#e17055');
+                    drawPoint(0, yInt, `y절편 (0, ${yInt})`, '#00b894');
+                }
+
+            } else if (currentMode === 'quadEq') {
+                let a = parseFloat(document.getElementById('a').value);
+                let b = parseFloat(document.getElementById('b').value);
+                let c = parseFloat(document.getElementById('c').value);
+                if(isNaN(a)) a = 0; if(isNaN(b)) b = 0; if(isNaN(c)) c = 0;
+                
+                if (a === 0) {
+                    infoText = "오류: x²의 계수(a)가 0이면 이차함수가 아닙니다!";
+                } else {
+                    for(let px = 0; px <= width; px+=2) { // 촘촘하게 2픽셀씩 그림
+                        let mathX = (px - originX) / scale;
+                        let mathY = a * mathX * mathX + b * mathX + c;
+                        let py = toScreenY(mathY);
+                        if (px === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+
+                    // 꼭짓점 좌표 계산 (공식: x = -b / 2a)
+                    let vertexX = -b / (2 * a);
+                    let vertexY = a * vertexX * vertexX + b * vertexX + c;
+                    
+                    // 소수점 둘째 자리까지만 예쁘게 보이도록 반올림
+                    let vX_display = Math.round(vertexX * 100) / 100;
+                    let vY_display = Math.round(vertexY * 100) / 100;
+
+                    // 꼭짓점 및 y절편 표시
+                    drawPoint(vertexX, vertexY, `꼭짓점 (${vX_display}, ${vY_display})`, '#e84393');
+                    drawPoint(0, c, `y절편 (0, ${c})`, '#00b894');
+                }
+            }
+
+            document.getElementById('mathInfo').innerText = infoText;
+        }
+
+        draw(); // 프로그램 시작 시 즉시 한 번 그려줌
+    </script>
+</body>
+</html>
